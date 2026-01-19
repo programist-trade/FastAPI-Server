@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FastAPI Server Test</title>
+    <style>
+        :root { 
+            --bg: #0f172a; 
+            --sidebar: #1e293b; 
+            --card: #334155;
+            --accent: #38bdf8; 
+            --success: #22c55e;
+            --danger: #ef4444; 
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        
+        body { 
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            background: var(--bg); 
+            color: var(--text-main); 
+            display: flex; 
+            height: 100vh; 
+            margin: 0; 
+        }
+        
+        .sidebar { 
+            width: 320px; 
+            background: var(--sidebar); 
+            padding: 25px; 
+            border-right: 1px solid #334155; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 20px; 
+            overflow-y: auto;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.2);
+        }
+        
+        .logo { font-size: 20px; font-weight: 700; color: var(--accent); margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+        .logo span { color: white; }
+
+        .section-title { 
+            font-size: 12px; 
+            text-transform: uppercase; 
+            letter-spacing: 1.5px; 
+            color: var(--text-muted); 
+            margin-bottom: 8px; 
+            font-weight: 600;
+        }
+        
+        .control-group { 
+            background: rgba(255,255,255,0.03); 
+            padding: 15px; 
+            border-radius: 8px; 
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        button { 
+            width: 100%; 
+            padding: 12px; 
+            border: none; 
+            border-radius: 6px; 
+            font-weight: 600; 
+            cursor: pointer; 
+            transition: all 0.2s ease; 
+            color: white; 
+            background: var(--card); 
+            font-size: 14px;
+            margin-top: 8px;
+        }
+        button:hover { filter: brightness(110%); transform: translateY(-1px); }
+        button:active { transform: translateY(0); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        
+        .btn-primary { background: var(--accent); color: #0f172a; }
+        .btn-danger { background: var(--danger); }
+        .btn-broadcast { background: #8b5cf6; } /* Purple */
+        
+        input { 
+            width: 100%; 
+            padding: 10px; 
+            background: #0f172a; 
+            border: 1px solid #475569; 
+            color: white; 
+            border-radius: 6px; 
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        input:focus { outline: none; border-color: var(--accent); }
+
+        .status-container { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 10px var(--danger); transition: 0.3s; }
+        .status-dot.active { background: var(--success); box-shadow: 0 0 10px var(--success); }
+        .status-text { font-weight: bold; font-size: 14px; color: var(--text-muted); }
+        .status-text.active { color: var(--success); }
+
+        .main { flex: 1; display: flex; flex-direction: column; padding: 25px; gap: 15px; }
+        
+        .terminal-header { display: flex; justify-content: space-between; align-items: center; }
+        .terminal-window { 
+            flex: 1; 
+            background: #000000; 
+            border: 1px solid #334155; 
+            padding: 15px; 
+            overflow-y: auto; 
+            font-family: 'JetBrains Mono', 'Consolas', monospace; 
+            font-size: 13px; 
+            border-radius: 8px; 
+            line-height: 1.5;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid #111; padding-bottom: 2px; display: flex; }
+        .ts { color: #555; margin-right: 15px; min-width: 80px; }
+        .type-sys { color: #94a3b8; font-style: italic; }
+        .type-in { color: var(--success); }
+        .type-out { color: var(--accent); }
+        .type-err { color: var(--danger); }
+
+        .note { font-size: 12px; color: #64748b; margin-top: 8px; display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="logo">FastAPI<span>Server</span></div>
+
+        <div class="status-container">
+            <div id="status-dot" class="status-dot"></div>
+            <span id="status-text" class="status-text">Offline</span>
+        </div>
+        
+        <div class="control-group">
+            <div class="section-title">Connection</div>
+            <button onclick="connect()" id="btn-conn" class="btn-primary">Connect to Server</button>
+            <button onclick="disconnect()" id="btn-dis" style="background: #fbbf24; color: black;" disabled>Disconnect</button>
+        </div>
+
+        <div class="control-group">
+            <div class="section-title">Test Messaging</div>
+            <input type="text" id="msg-input" placeholder="Type a message..." disabled>
+            <button onclick="sendMsg()" id="btn-send" disabled>Send Echo</button>
+            <span class="note">Server sends an automatic heartbeat every 10s.</span>
+        </div>
+
+        <div class="control-group">
+            <div class="section-title">Global Broadcast</div>
+            <input type="text" id="notify-input" value="System Maintenance Soon" placeholder="Announcement...">
+            <button onclick="triggerNotify()" class="btn-broadcast">Broadcast to All Users</button>
+            <span class="note">Uses Redis to notify all workers.</span>
+        </div>
+
+        <div class="control-group" style="margin-top: auto; border-color: rgba(239, 68, 68, 0.2);">
+            <div class="section-title" style="color: var(--danger);">Shutdown</div>
+            <button onclick="remoteShutdown()" class="btn-danger">Stop Server</button>
+            <span class="note">Triggers graceful shutdown (30m timeout).</span>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="terminal-header">
+            <h3>Live Server Logs</h3>
+            <button onclick="clearLogs()" style="width: auto; padding: 8px 16px; margin:0;">Clear Terminal</button>
+        </div>
+        <div id="terminal-window" class="terminal-window">
+            <div style="color: #444; margin-bottom: 10px;">// Terminal ready. Waiting for events...</div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        const term = document.getElementById('terminal-window');
+        const dot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const btnConn = document.getElementById('btn-conn');
+        const btnDis = document.getElementById('btn-dis');
+        const btnSend = document.getElementById('btn-send');
+        const inputMsg = document.getElementById('msg-input');
+
+        function log(msg, type='sys') {
+            const row = document.createElement('div');
+            const ts = new Date().toLocaleTimeString('en-GB');
+            row.className = 'log-entry';
+            row.innerHTML = `<span class="ts">${ts}</span><span class="type-${type}">${msg}</span>`;
+            term.appendChild(row);
+            term.scrollTop = term.scrollHeight;
+        }
+        function clearLogs() { term.innerHTML = '<div style="color: #444; margin-bottom: 10px;">// Logs cleared.</div>'; }
+
+        function toggleUI(isConnected) {
+            if(isConnected) {
+                dot.classList.add('active');
+                statusText.classList.add('active');
+                statusText.innerText = 'Online';
+                btnConn.disabled = true;
+                btnDis.disabled = false;
+                btnSend.disabled = false;
+                inputMsg.disabled = false;
+                inputMsg.focus();
+            } else {
+                dot.classList.remove('active');
+                statusText.classList.remove('active');
+                statusText.innerText = 'Offline';
+                btnConn.disabled = false;
+                btnDis.disabled = true;
+                btnSend.disabled = true;
+                inputMsg.disabled = true;
+            }
+        }
+
+        function connect() {
+            const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const url = `${proto}://${window.location.host}/ws`;
+            
+            log(`System: Connecting to ${url}...`, 'sys');
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                log('System: Connection Established.', 'sys');
+                toggleUI(true);
+            };
+
+            ws.onmessage = (e) => {
+                if(e.data.includes("Heartbeat")) {
+                    log(e.data, 'sys'); 
+                } else if(e.data.includes("Notification:")) {
+                     log(e.data, 'out'); 
+                } else {
+                    log(e.data, 'in'); 
+                }
+            };
+
+            ws.onclose = (e) => {
+                log(`System: Connection Closed (Code: ${e.code})`, 'sys');
+                toggleUI(false);
+                ws = null;
+            };
+
+            ws.onerror = (e) => {
+                log('System: Error detected in connection.', 'err');
+            };
+        }
+
+        function disconnect() {
+            if (ws) ws.close();
+        }
+
+        function sendMsg() {
+            if (ws && inputMsg.value) {
+                ws.send(inputMsg.value);
+                log(`You: ${inputMsg.value}`, 'out');
+                inputMsg.value = '';
+            }
+        }
+
+        async function triggerNotify() {
+            const text = document.getElementById('notify-input').value;
+            log(`Admin: Broadcasting "${text}"...`, 'sys');
+            try {
+                const res = await fetch(`/notify?message=${encodeURIComponent(text)}`, { method: 'POST' });
+                const data = await res.json();
+                log(`Server: ${JSON.stringify(data)}`, 'sys');
+            } catch (e) {
+                log(`Error: ${e}`, 'err');
+            }
+        }
+
+        async function remoteShutdown() {
+            if(!confirm("Are you sure you want to stop the server?\n\nThis will trigger the Graceful Shutdown.")) return;
+            
+            log('Admin: Sending STOP signal to server...', 'err');
+            try {
+                await fetch('/admin/shutdown', { method: 'POST' });
+                log('System: Signal sent. Watch logs for shutdown sequence.', 'sys');
+            } catch (e) {
+                log(`Error: ${e}`, 'err');
+            }
+        }
+    </script>
+</body>
+</html>
